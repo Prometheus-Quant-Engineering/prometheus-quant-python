@@ -37,12 +37,25 @@ class MultiAssetGreeksMode(str, Enum):
     FULL_CROSS_GAMMA = "FullCrossGamma"
 
 
+class RiskDistribution(str, Enum):
+    GAUSSIAN = "Gaussian"
+    STUDENT_T = "StudentT"
+
+
+class CalibrationTarget(str, Enum):
+    VEGA_WEIGHTED_PRICE = "VegaWeightedPrice"
+    PRICE = "Price"
+    IMPLIED_VOL = "ImpliedVol"
+
+
 class SimulationType(str, Enum):
     EUROPEAN = "European"
     ASIAN = "Asian"
     BARRIER = "Barrier"
     HESTON = "Heston"
     MULTI_ASSET = "MultiAsset"
+    PORTFOLIO_RISK = "PortfolioRisk"
+    CALIBRATION = "Calibration"
 
 
 class ModelType(str, Enum):
@@ -50,3 +63,5 @@ class ModelType(str, Enum):
     HESTON = "Heston"
     BATES = "Bates"
     MULTI_ASSET = "MultiAsset"
+    GAUSSIAN = "Gaussian"
+    STUDENT_T = "StudentT"

@@ -1,12 +1,14 @@
 from .client import PrometheusClient
 from .enums import (
     BarrierType,
+    CalibrationTarget,
     HestonPayoffType,
     ModelType,
     MonitoringType,
     MultiAssetGreeksMode,
     MultiAssetPayoffType,
     OptionType,
+    RiskDistribution,
     SimulationType,
 )
 from .exceptions import (
@@ -27,12 +29,23 @@ from .models import (
     BarrierOption,
     BatchSimulationRequest,
     BatchSimulationResult,
+    CalibrationQuote,
+    ConfidenceRiskMetric,
     EuropeanOption,
+    HestonCalibrationRequest,
+    HestonCalibrationResult,
     HestonOption,
     MultiAssetOption,
+    PortfolioRiskRequest,
+    PortfolioRiskResult,
+    QuoteFitResult,
     SimulationResult,
+    StressScenario,
+    StressScenarioResult,
 )
 from .pricing import (
+    DEMO_ALLOWED_SIMULATION_TYPES,
+    DEMO_MAX_OPS_EFF,
     MAX_OPS_EFF_PER_REQUEST,
     OPS_EFF_PER_CREDIT,
     SYNC_THRESHOLD_OPS_EFF,
@@ -42,12 +55,12 @@ from .pricing import (
     validate_correlation_matrix_psd,
 )
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 __all__ = [
     "__version__",
     "PrometheusClient",
-    # Models
+    # Pricing Models
     "EuropeanOption",
     "AsianOption",
     "BarrierOption",
@@ -58,6 +71,17 @@ __all__ = [
     "SimulationResult",
     "BatchSimulationResult",
     "AccountProfile",
+    # Portfolio Risk Models
+    "StressScenario",
+    "PortfolioRiskRequest",
+    "ConfidenceRiskMetric",
+    "StressScenarioResult",
+    "PortfolioRiskResult",
+    # Calibration Models
+    "CalibrationQuote",
+    "HestonCalibrationRequest",
+    "QuoteFitResult",
+    "HestonCalibrationResult",
     # Enums
     "OptionType",
     "BarrierType",
@@ -65,12 +89,16 @@ __all__ = [
     "HestonPayoffType",
     "MultiAssetPayoffType",
     "MultiAssetGreeksMode",
+    "RiskDistribution",
+    "CalibrationTarget",
     "SimulationType",
     "ModelType",
     # Pricing & Validation Utilities
     "OPS_EFF_PER_CREDIT",
     "MAX_OPS_EFF_PER_REQUEST",
     "SYNC_THRESHOLD_OPS_EFF",
+    "DEMO_MAX_OPS_EFF",
+    "DEMO_ALLOWED_SIMULATION_TYPES",
     "compute_ops_eff",
     "compute_credits_cost",
     "build_equicorrelation_matrix",

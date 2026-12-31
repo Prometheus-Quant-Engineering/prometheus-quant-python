@@ -1,8 +1,8 @@
 """
-Local OPS_eff Compute Metering & Cholesky PSD Validation.
+Local OPS_eff Compute Metering & Cholesky PSD Validation (v2.1).
 
-Exact Decimal mirror of backend `src/core/pricing.py` and C++ `montecarlo::cholesky_decompose`
-so invalid matrices or capped workloads fail locally before hitting the network.
+Exact Decimal mirror of backend `src/core/pricing.py` and C++ Cholesky validators
+across all 7 engines (GBM, Heston/Bates, MultiAsset, PortfolioRisk, Calibration).
 """
 
 from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
@@ -12,6 +12,8 @@ from typing import Any, Sequence
 OPS_EFF_PER_CREDIT = Decimal("100000000")
 MAX_OPS_EFF_PER_REQUEST = 2_000_000_000
 SYNC_THRESHOLD_OPS_EFF = 15_000_000
+DEMO_MAX_OPS_EFF = 100_000
+DEMO_ALLOWED_SIMULATION_TYPES = ("European", "Asian")
 _QUANT_6 = Decimal("0.000001")
 
 
@@ -26,8 +28,17 @@ def _enum_str(val: Any) -> str:
 
 
 def compute_ops_eff(payload: Any) -> int:
-    """Computes exact effective stochastic operations (OPS_eff)."""
+    """Computes exact effective stochastic operations (OPS_eff) matching backend pricing.py."""
     sim_type = _enum_str(_get_field(payload, "simulation_type", ""))
+
+    if sim_type == "Calibration":
+        quotes = _get_field(payload, "quotes", []) or []
+        n_quotes = max(len(quotes), 1)
+        n_starts = max(int(_get_field(payload, "n_starts", 8) or 8), 1)
+        w_cal = Decimal("1.5") if bool(_get_field(payload, "calibrate_bates", False)) else Decimal("1.0")
+        raw = Decimal(n_quotes) * Decimal(n_starts) * Decimal("25000") * w_cal
+        return max(5_000_000, int(raw.to_integral_value(rounding=ROUND_CEILING)))
+
     n = int(_get_field(payload, "n_simulations", 0))
     d = 1
     m = 1
@@ -59,6 +70,15 @@ def compute_ops_eff(payload: Any) -> int:
             w_greeks = Decimal("1.5")
         elif gmode == "FullCrossGamma":
             w_greeks = Decimal("1.0") + Decimal("0.25") * Decimal(d)
+    elif sim_type == "PortfolioRisk":
+        positions = _get_field(payload, "positions", []) or []
+        d = max(len(positions), 1)
+        m = 1
+        dist = _enum_str(_get_field(payload, "distribution", "StudentT") or "StudentT")
+        w_model = Decimal("1.4") if dist == "StudentT" else Decimal("1.0")
+        comp = bool(_get_field(payload, "compute_component_risk", True))
+        stress = _get_field(payload, "stress_scenarios", []) or []
+        w_greeks = (Decimal("1.25") if comp else Decimal("1.0")) + Decimal("0.5") * Decimal(len(stress))
     else:
         raise ValueError(f"Unsupported simulation_type for OPS_eff calculation: {sim_type}")
 
@@ -73,21 +93,23 @@ def compute_credits_cost(ops_eff: int) -> float:
     return float(dec)
 
 
-def build_equicorrelation_matrix(d: int, rho: float) -> list[list[float]]:
+def build_equicorrelation_matrix(d: int, rho: float, max_assets: int = 100) -> list[list[float]]:
     """Helper to generate a d x d equicorrelation matrix with 1.0 diagonal."""
-    if d < 2 or d > 20:
-        raise ValueError("Dimension d must be between 2 and 20.")
+    if d < 2 or d > max_assets:
+        raise ValueError(f"Dimension d must be between 2 and {max_assets}.")
     return [[1.0 if i == j else float(rho) for j in range(d)] for i in range(d)]
 
 
-def validate_correlation_matrix_psd(corr_matrix: Sequence[Sequence[float]]) -> None:
+def validate_correlation_matrix_psd(
+    corr_matrix: Sequence[Sequence[float]], max_assets: int = 20
+) -> None:
     """
-    Pure-Python mirror of C++ `montecarlo::cholesky_decompose`.
-    Raises ValueError if matrix is non-square, non-symmetric, non-unit-diagonal, or not PSD.
+    Pure-Python mirror of C++ Cholesky PSD validation (`cholesky_decompose` / `cholesky_decompose_risk`).
+    Raises ValueError if non-square, non-symmetric, non-unit-diagonal, or not PSD.
     """
     d = len(corr_matrix)
-    if d < 2 or d > 20:
-        raise ValueError("Correlation matrix dimension d must be between 2 and 20.")
+    if d < 2 or d > max_assets:
+        raise ValueError(f"Correlation matrix dimension d must be between 2 and {max_assets}.")
 
     for i in range(d):
         if len(corr_matrix[i]) != d:

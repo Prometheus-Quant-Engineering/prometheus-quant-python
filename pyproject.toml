@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prometheus-qengine"
-version = "2.0.0"
+version = "2.1.0"
 authors = [
   { name="Prometheus Quant Engineering", email="dev@prometheusquantengine.com" },
 ]
-description = "Official Python SDK for Prometheus Quant Engine v2.0 (C++20/AVX2 Monte Carlo: GBM, Heston/Bates, Multi-Asset Autocallables & /batch)"
+description = "Official Python SDK for Prometheus Quant Engine v2.1 (C++20/AVX2 Monte Carlo: GBM, Heston/Bates, Multi-Asset Autocallables, Portfolio VaR/CVaR & Heston Surface Calibration)"
 readme = "README.md"
 requires-python = ">=3.9"
 classifiers = [

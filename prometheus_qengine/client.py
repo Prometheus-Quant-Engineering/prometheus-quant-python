@@ -22,6 +22,10 @@ from .models import (
     AccountProfile,
     BatchSimulationRequest,
     BatchSimulationResult,
+    HestonCalibrationRequest,
+    HestonCalibrationResult,
+    PortfolioRiskRequest,
+    PortfolioRiskResult,
     SimulationPayload,
     SimulationResult,
 )
@@ -32,11 +36,12 @@ logger.addHandler(logging.NullHandler())
 
 class PrometheusClient:
     """
-    Production Python client for Prometheus Quant Engine API v2.0.
+    Production Python client for Prometheus Quant Engine API v2.1.
 
-    Supports all 5 engines (European, Asian, Barrier discrete/continuous, Heston/Bates,
-    Multi-Asset / Phoenix Autocallable), atomic `/batch` execution, automatic UUIDv4
-    idempotency, exponential backoff on HTTP 429/503/409-in-flight, and bounded async polling.
+    Supports all 7 engines (European, Asian, Barrier discrete/continuous, Heston QE-M / Bates,
+    Multi-Asset / Desk-Grade Phoenix Autocallable, Portfolio VaR/CVaR with Student-t Copula & Euler,
+    and Heston/Bates Surface Calibration), atomic `/batch` execution, automatic UUIDv4 idempotency,
+    exponential backoff on HTTP 429/503/409-in-flight, and bounded async SQS/Fargate Spot polling.
     """
 
     def __init__(
@@ -156,9 +161,84 @@ class PrometheusClient:
 
         return BatchSimulationResult(**data)
 
-    # ------------------------------------------------------------------
-    # ACCOUNT, HISTORY & TASK INSPECTION METHODS
-    # ------------------------------------------------------------------
+    def compute_portfolio_risk(
+        self,
+        request: PortfolioRiskRequest,
+        idempotency_key: Optional[str] = None,
+        poll_interval: float = 2.0,
+        max_wait_seconds: Optional[float] = None,
+    ) -> PortfolioRiskResult:
+        """
+        Executes multi-asset (d in [2, 100]) Gaussian / Student-t Copula VaR/CVaR,
+        Euler Component Risk, and Stress Testing (`POST /risk/portfolio-var`).
+        """
+        idem_key = idempotency_key or str(uuid.uuid4())
+        headers = {
+            "Idempotency-Key": idem_key,
+            "Content-Type": "application/json",
+        }
+        payload = request.model_dump(mode="json", exclude_none=True)
+
+        response = self._request_with_retry(
+            "POST",
+            f"{self.base_url}/risk/portfolio-var",
+            json=payload,
+            headers=headers,
+        )
+        data = response.json()
+
+        if "task_id" in data:
+            task_id = data["task_id"]
+            logger.info("PortfolioRisk offloaded to async HPC cluster. Task ID: %s", task_id)
+            max_wait = self.max_wait_seconds if max_wait_seconds is None else max_wait_seconds
+            terminal = self._poll_until_terminal(task_id, poll_interval, max_wait)
+            sim_id = terminal.get("simulation_id")
+            if not sim_id:
+                raise EngineComputationError("PortfolioRisk task succeeded without simulation_id.")
+            raw_sim = self._fetch_simulation_raw(sim_id)
+            return PortfolioRiskResult.from_simulation_dict(raw_sim)
+
+        return PortfolioRiskResult(**data)
+
+    def calibrate_heston(
+        self,
+        request: HestonCalibrationRequest,
+        idempotency_key: Optional[str] = None,
+        poll_interval: float = 2.0,
+        max_wait_seconds: Optional[float] = None,
+    ) -> HestonCalibrationResult:
+        """
+        Calibrates Heston (5-param) or Bates (8-param) parameters to a client-supplied
+        option surface via COS + OpenMP Multi-Start Levenberg-Marquardt (`POST /calibrate/heston`).
+        """
+        idem_key = idempotency_key or str(uuid.uuid4())
+        headers = {
+            "Idempotency-Key": idem_key,
+            "Content-Type": "application/json",
+        }
+        payload = request.model_dump(mode="json", exclude_none=True)
+
+        response = self._request_with_retry(
+            "POST",
+            f"{self.base_url}/calibrate/heston",
+            json=payload,
+            headers=headers,
+        )
+        data = response.json()
+
+        if "task_id" in data:
+            task_id = data["task_id"]
+            logger.info("Calibration offloaded to async HPC cluster. Task ID: %s", task_id)
+            max_wait = self.max_wait_seconds if max_wait_seconds is None else max_wait_seconds
+            terminal = self._poll_until_terminal(task_id, poll_interval, max_wait)
+            sim_id = terminal.get("simulation_id")
+            if not sim_id:
+                raise EngineComputationError("Calibration task succeeded without simulation_id.")
+            raw_sim = self._fetch_simulation_raw(sim_id)
+            return HestonCalibrationResult.from_simulation_dict(raw_sim)
+
+        return HestonCalibrationResult(**data)
+
 
     def get_account(self) -> AccountProfile:
         """Fetches the authenticated user profile and live credit balance."""
@@ -268,7 +348,7 @@ class PrometheusClient:
             results=results,
         )
 
-    def _fetch_simulation_result(self, simulation_id: str, retries: int = 4) -> SimulationResult:
+    def _fetch_simulation_raw(self, simulation_id: str, retries: int = 4) -> dict[str, Any]:
         detail_url = f"{self.base_url}/simulations/{simulation_id}"
         for attempt in range(retries):
             response = self._session.get(detail_url, timeout=self.timeout)
@@ -277,9 +357,12 @@ class PrometheusClient:
                 time.sleep(1.5)
                 continue
             self._handle_http_errors(response)
-            return SimulationResult(**response.json())
+            return response.json()
 
         raise EngineComputationError(f"Simulation {simulation_id} completed but could not be retrieved.")
+
+    def _fetch_simulation_result(self, simulation_id: str, retries: int = 4) -> SimulationResult:
+        return SimulationResult(**self._fetch_simulation_raw(simulation_id, retries=retries))
 
     def _request_with_retry(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         attempt = 0
