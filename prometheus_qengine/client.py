@@ -351,13 +351,14 @@ class PrometheusClient:
     def _fetch_simulation_raw(self, simulation_id: str, retries: int = 4) -> dict[str, Any]:
         detail_url = f"{self.base_url}/simulations/{simulation_id}"
         for attempt in range(retries):
-            response = self._session.get(detail_url, timeout=self.timeout)
-            self._capture_headers(response)
-            if response.status_code == 404 and attempt < retries - 1:
-                time.sleep(1.5)
-                continue
-            self._handle_http_errors(response)
-            return response.json()
+            try:
+                response = self._request_with_retry("GET", detail_url)
+                return response.json()
+            except PrometheusError as exc:
+                if exc.status_code == 404 and attempt < retries - 1:
+                    time.sleep(1.5)
+                    continue
+                raise
 
         raise EngineComputationError(f"Simulation {simulation_id} completed but could not be retrieved.")
 

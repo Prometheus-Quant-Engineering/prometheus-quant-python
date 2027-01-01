@@ -46,7 +46,7 @@ class BaseSimulationPayload(_EstimateMixin, BaseModel):
     s_0: float = Field(..., gt=0.0, le=1e12, description="Initial Asset Price (Spot)")
     strike: float = Field(..., gt=0.0, le=1e12, description="Strike Price")
     volatility: float = Field(..., ge=0.0, le=5.0, description="Annualized Volatility (0 allowed for deterministic exact)")
-    time_to_maturity: float = Field(..., gt=0.0, le=100.0, description="Time to maturity in years")
+    time_to_maturity: float = Field(..., ge=1e-5, le=100.0, description="Time to maturity in years (>= 1e-5)")
     risk_free_rate: float = Field(..., ge=-1.0, le=2.0, description="Annualized Risk-Free Rate")
     dividend_yield: float = Field(0.0, ge=-1.0, le=1.0, description="Continuous dividend / staking / funding yield (q)")
     option_type: OptionType
@@ -109,7 +109,7 @@ class HestonOption(_EstimateMixin, BaseModel):
     payoff_type: HestonPayoffType = Field(default=HestonPayoffType.EUROPEAN)
     s_0: float = Field(..., gt=0.0, le=1e12)
     strike: float = Field(..., gt=0.0, le=1e12)
-    time_to_maturity: float = Field(..., gt=0.0, le=100.0)
+    time_to_maturity: float = Field(..., ge=1e-5, le=100.0)
     risk_free_rate: float = Field(..., ge=-1.0, le=2.0)
     dividend_yield: float = Field(0.0, ge=-1.0, le=1.0)
     option_type: OptionType
@@ -179,7 +179,7 @@ class MultiAssetOption(_EstimateMixin, BaseModel):
     corr_matrix: list[list[float]]
     weights: Optional[list[float]] = None
     strike: float = Field(..., ge=0.0, le=1e12)
-    time_to_maturity: float = Field(..., gt=0.0, le=100.0)
+    time_to_maturity: float = Field(..., ge=1e-5, le=100.0)
     risk_free_rate: float = Field(..., ge=-1.0, le=2.0)
     option_type: OptionType = Field(default=OptionType.CALL)
     n_simulations: int = Field(..., ge=10_000, le=1_000_000_000)
@@ -461,7 +461,7 @@ class PortfolioRiskRequest(_EstimateMixin, BaseModel):
     expected_returns: Optional[list[float]] = None
     volatilities: list[float] = Field(..., min_length=2, max_length=100)
     corr_matrix: list[list[float]]
-    horizon_years: float = Field(1.0 / 252.0, gt=0.0, le=100.0)
+    horizon_years: float = Field(1.0 / 252.0, ge=1e-5, le=100.0)
     distribution: RiskDistribution = Field(default=RiskDistribution.STUDENT_T)
     df: float = Field(5.0, ge=2.5, le=100.0)
     confidence_levels: list[float] = Field(default_factory=lambda: [0.95, 0.99], min_length=1, max_length=5)
@@ -659,7 +659,7 @@ class CalibrationQuote(BaseModel):
     """Single vanilla option market quote (provide either market_price or implied_vol)."""
 
     strike: float = Field(..., gt=0.0, le=1e12)
-    time_to_maturity: float = Field(..., gt=0.0, le=30.0)
+    time_to_maturity: float = Field(..., ge=1e-5, le=30.0)
     option_type: OptionType
     market_price: Optional[float] = Field(default=None, gt=0.0, le=1e12)
     implied_vol: Optional[float] = Field(default=None, gt=0.0, le=5.0)

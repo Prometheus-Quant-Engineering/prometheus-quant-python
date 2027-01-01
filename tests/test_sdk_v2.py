@@ -230,9 +230,9 @@ def test_v21_client_risk_and_calibration_async_fallback(monkeypatch):
         side_effect=[
             _mock_response(201, {"status": "processing", "task_id": "aaaa-1111", "message": "Queued"}),
             _mock_response(200, {"status": "SUCCESS", "simulation_id": risk_sim_row["id"], "fair_value": 15000.0}),
+            _mock_response(200, risk_sim_row),
         ]
     )
-    client._session.get = MagicMock(return_value=_mock_response(200, risk_sim_row))
 
     req = PortfolioRiskRequest(
         positions=[100_000.0, 100_000.0],
